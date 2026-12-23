@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "instagram-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // No id needed: Wrangler creates the namespace on first deploy.
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+  // Drafts, uploads and the publishing schedule. Its alarm publishes posts on time.
+  "durable_objects": { "bindings": [{ "name": "STUDIO", "class_name": "Studio" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Studio"] }],
+  // Once a day: keep the Instagram token from expiring.
+  "triggers": { "crons": ["17 3 * * *"] },
+  "vars": { "GRAPH_VERSION": "v27.0" }
+  // Secrets (Cloudflare dashboard, never commit them):
+  //   ALLOWED_GITHUB_LOGIN, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, INSTAGRAM_TOKEN
+}
