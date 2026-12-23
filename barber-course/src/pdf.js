@@ -1,0 +1,2 @@
+const {chromium}=require('playwright');(async()=>{const b=await chromium.launch();const p=await b.newPage();await p.goto('file://'+process.cwd()+'/k.html');await p.evaluate(()=>document.fonts.ready);
+await p.pdf({path:process.argv[2],format:'A4',printBackground:true,displayHeaderFooter:true,headerTemplate:'<i></i>',footerTemplate:'<div style="font:8px sans-serif;color:#666;width:100%;padding:0 16mm;text-align:right"><span class="pageNumber"></span></div>',margin:{top:'14mm',bottom:'15mm',left:'16mm',right:'16mm'}});await b.close()})()
