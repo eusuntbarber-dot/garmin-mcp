@@ -2,7 +2,6 @@ import OAuthProvider from "@cloudflare/workers-oauth-provider";
 import { authHandler } from "./auth";
 import type { Env } from "./env";
 import { publicOrigin } from "./env";
-import { refreshToken } from "./instagram";
 import { mcpHandler } from "./mcp";
 import { mediaHandler } from "./media";
 
@@ -40,8 +39,5 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const media = await mediaHandler(request, env);
     return media ?? getProvider(publicOrigin(request, env)).fetch(request, env, ctx);
-  },
-  async scheduled(_event: ScheduledController, env: Env): Promise<void> {
-    await refreshToken(env);
   },
 } satisfies ExportedHandler<Env>;

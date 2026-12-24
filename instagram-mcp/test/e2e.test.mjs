@@ -7,6 +7,7 @@ import { convertV4MiniflareOptions, Miniflare, Response } from "miniflare";
 const ORIGIN = "https://ig.example";
 let mf, access;
 let login = "owner";
+const IG = "17840000000000001"; // the account the Worker must use
 const calls = [];
 const containers = new Map();
 let next = 1000;
@@ -17,22 +18,24 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 
 async function outside(request) {
   const url = new URL(request.url);
-  const params = Object.fromEntries(request.method === "POST" && url.host === "graph.instagram.com" ? new URLSearchParams(await request.text()) : url.searchParams);
+  const params = Object.fromEntries(request.method === "POST" && url.host === "graph.facebook.com" ? new URLSearchParams(await request.text()) : url.searchParams);
   if (url.host === "github.com") return json({ access_token: "gh" });
   if (url.host === "api.github.com") return json({ login });
-  assert.equal(url.host, "graph.instagram.com");
-  if (url.pathname === "/refresh_access_token") return json({ access_token: "refreshed" });
+  assert.equal(url.host, "graph.facebook.com");
   assert.match(request.headers.get("Authorization") ?? "", /^Bearer /);
   const path = url.pathname.replace("/v27.0/", "");
   calls.push({ method: request.method, path, params });
-  if (path === "me/media" && request.method === "POST") {
+  // The token also covers another account, listed first: it must never be used.
+  if (path === "me/assigned_instagram_accounts") return json({ data: [{ id: "17840000000000002", username: "someone.else" }, { id: IG, username: "owner.ig" }] });
+  if (path === IG) return json({ id: IG, username: "owner.ig", followers_count: 5 });
+  if (path === `${IG}/media` && request.method === "POST") {
     if (params.caption === "bad") return json({ error: { message: "Bad media", code: 9004 } }, 400);
     const id = String(next++);
     containers.set(id, "FINISHED");
     return json({ id });
   }
-  if (path === "me/media") return json({ data: [{ id: "1", media_product_type: "FEED", caption: "low" }, { id: "2", media_product_type: "FEED", caption: "high" }] });
-  if (path === "me/media_publish") {
+  if (path === `${IG}/media`) return json({ data: [{ id: "1", media_product_type: "FEED", caption: "low" }, { id: "2", media_product_type: "FEED", caption: "high" }] });
+  if (path === `${IG}/media_publish`) {
     if (publishMode === "silent") return json({ error: { message: "oops", code: 2 } }, 500);
     if (publishMode === "refuse") return json({ error: { message: "Not allowed", code: 10 } }, 403);
     containers.set(params.creation_id, "PUBLISHED");
@@ -93,13 +96,13 @@ const until = async (id, status, ms = 45_000) => {
   }
   assert.fail(`never became ${status}`);
 };
-const published = () => calls.filter((c) => c.path === "me/media_publish").length;
+const published = () => calls.filter((c) => c.path === `${IG}/media_publish`).length;
 
 before(async () => {
   mf = new Miniflare(convertV4MiniflareOptions({
     modules: true, scriptPath: ".wrangler/test-build/index.js", compatibilityDate: "2026-11-01", compatibilityFlags: ["nodejs_compat"],
     kvNamespaces: ["OAUTH_KV"], durableObjects: { STUDIO: { className: "Studio", useSQLite: true } },
-    bindings: { ALLOWED_GITHUB_LOGIN: "owner", INSTAGRAM_TOKEN: "secret", GITHUB_CLIENT_ID: "a", GITHUB_CLIENT_SECRET: "b", GRAPH_VERSION: "v27.0", PUBLIC_URL: ORIGIN },
+    bindings: { ALLOWED_GITHUB_LOGIN: "owner", INSTAGRAM_TOKEN: "secret", INSTAGRAM_USERNAME: "owner.ig", GITHUB_CLIENT_ID: "a", GITHUB_CLIENT_SECRET: "b", GRAPH_VERSION: "v27.0", PUBLIC_URL: ORIGIN },
     outboundService: outside,
   }));
   access = await signIn();
@@ -136,7 +139,7 @@ test("publish a carousel once, in order, waiting while Instagram processes it", 
   const p = await call("publish_now", { id: d.id });
   assert.equal(p.status, "published");
   assert.equal(p.permalink, "https://www.instagram.com/p/x/");
-  const created = calls.filter((c) => c.path === "me/media");
+  const created = calls.filter((c) => c.path === `${IG}/media`);
   assert.deepEqual(created.slice(0, 2).map((c) => c.params.image_url), d.media.map((m) => m.url));
   assert.equal(created[2].params.caption, "Salut 🏃 & ăîșț");
   assert.equal(created[2].params.children.split(",").length, 2);
@@ -216,13 +219,9 @@ test("content report ranks by saves and shares per 1000 reached", async () => {
   assert.equal(r[0].insights.saved_per_1000_reach, 20);
 });
 
-test("the token refreshes weekly", async () => {
-  const kv = await mf.getKVNamespace("OAUTH_KV");
-  const worker = await mf.getWorker();
-  await worker.scheduled({ cron: "17 3 * * *" });
-  const first = await kv.get("instagram:token", "json");
-  assert.equal(first.token, "secret");
-  await kv.put("instagram:token", JSON.stringify({ ...first, at: Date.now() - 8 * 86_400_000 }));
-  await worker.scheduled({ cron: "17 3 * * *" });
-  assert.equal((await kv.get("instagram:token", "json")).token, "refreshed");
+test("uses only the configured account and looks up its ID once", async () => {
+  await call("get_profile");
+  calls.length = 0;
+  assert.equal((await call("get_profile")).username, "owner.ig");
+  assert.deepEqual(calls.map((c) => c.path), [IG]);
 });

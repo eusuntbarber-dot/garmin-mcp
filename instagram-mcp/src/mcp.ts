@@ -108,7 +108,7 @@ function buildServer(env: Env, origin: string): McpServer {
   // ---- stats ----
 
   tool("get_profile", "read", "Your Instagram profile: username, followers, number of posts.", {}, () =>
-    ig(env, "GET", "me", { fields: "user_id,username,name,account_type,followers_count,follows_count,media_count" }));
+    ig(env, "GET", "me", { fields: "id,username,name,followers_count,follows_count,media_count" }));
 
   tool("list_posts", "read", "Your published posts and Reels, newest first, with likes and comments.",
     { limit: z.number().int().min(1).max(50).default(20), after: z.string().max(500).optional().describe("Paging cursor from the previous result") },

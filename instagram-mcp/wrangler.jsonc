@@ -12,9 +12,8 @@
   // Drafts, uploads and the publishing schedule. Its alarm publishes posts on time.
   "durable_objects": { "bindings": [{ "name": "STUDIO", "class_name": "Studio" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Studio"] }],
-  // Once a day: keep the Instagram token from expiring.
-  "triggers": { "crons": ["17 3 * * *"] },
-  "vars": { "GRAPH_VERSION": "v27.0" }
+  // INSTAGRAM_USERNAME: the only account this Worker reads and publishes to.
+  "vars": { "GRAPH_VERSION": "v27.0", "INSTAGRAM_USERNAME": "run.with.sasha" }
   // Secrets (Cloudflare dashboard, never commit them):
   //   ALLOWED_GITHUB_LOGIN, GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, INSTAGRAM_TOKEN
 }

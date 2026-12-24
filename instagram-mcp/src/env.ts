@@ -9,6 +9,8 @@ export interface Env {
   /** Optional. Only needed to pin one address when the Worker answers on several. */
   PUBLIC_URL?: string;
   INSTAGRAM_TOKEN: string;
+  /** The only Instagram account this server works with, even if the token covers more. */
+  INSTAGRAM_USERNAME?: string;
   GRAPH_VERSION?: string;
   STUDIO: DurableObjectNamespace<Studio>;
   GITHUB_CLIENT_ID: string;

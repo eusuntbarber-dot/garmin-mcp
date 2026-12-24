@@ -1,10 +1,9 @@
 import type { Env } from "./env";
 
-// Instagram API with Instagram Login.
-// Reference: https://developers.facebook.com/docs/instagram-platform/
-const HOST = "https://graph.instagram.com";
-const TOKEN_KEY = "instagram:token";
-const REFRESH_AFTER_MS = 7 * 24 * 3600 * 1000; // tokens last 60 days; refresh weekly
+// Instagram API with Unified Login: a system user token that doesn't expire, used on graph.facebook.com.
+// Reference: https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login
+const HOST = "https://graph.facebook.com";
+const ACCOUNT_KEY = "instagram:account";
 
 export class InstagramError extends Error {
   constructor(
@@ -17,49 +16,38 @@ export class InstagramError extends Error {
   }
 }
 
-interface StoredToken {
-  token: string;
-  at: number;
-  fp: string;
-}
-
 async function sha256(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** The refreshed token if there is one for the current secret, otherwise the secret itself. */
-async function currentToken(env: Env): Promise<{ token: string; at?: number; fp: string }> {
-  const secret = env.INSTAGRAM_TOKEN?.trim();
-  if (!secret) throw new InstagramError(500, "INSTAGRAM_TOKEN secret is not set.");
-  const fp = await sha256(secret);
-  const stored = await env.OAUTH_KV.get<StoredToken>(TOKEN_KEY, "json");
-  return stored?.fp === fp ? stored : { token: secret, fp };
-}
-
-/** Called daily. Instagram only refreshes tokens that are over a day old and not yet expired. */
-export async function refreshToken(env: Env, now = Date.now()): Promise<void> {
-  const { token, at, fp } = await currentToken(env);
-  if (at === undefined) {
-    // First sight of this secret: remember when, so the first refresh happens a week from now.
-    await env.OAUTH_KV.put(TOKEN_KEY, JSON.stringify({ token, at: now, fp } satisfies StoredToken));
-    return;
-  }
-  if (now - at < REFRESH_AFTER_MS) return;
-  const url = new URL(`${HOST}/refresh_access_token`);
-  url.searchParams.set("grant_type", "ig_refresh_token");
-  url.searchParams.set("access_token", token);
-  const res = await fetch(url);
-  const body = (await res.json().catch(() => ({}))) as { access_token?: string };
-  // Throwing marks the cron run as failed in Cloudflare; it tries again tomorrow.
-  if (!res.ok || !body.access_token) throw new InstagramError(res.status, `Instagram token refresh failed (${res.status}).`);
-  await env.OAUTH_KV.put(TOKEN_KEY, JSON.stringify({ token: body.access_token, at: now, fp } satisfies StoredToken));
-}
-
 export type Params = Record<string, string | number | boolean | undefined>;
 
+/** With this kind of token /me is the system user, so look up the Instagram account's own ID (once per token). */
+async function accountId(env: Env): Promise<string> {
+  const username = env.INSTAGRAM_USERNAME?.trim().replace(/^@/, "").toLowerCase();
+  if (!username) throw new InstagramError(500, "INSTAGRAM_USERNAME is not set.");
+  const fp = await sha256(`${username}:${env.INSTAGRAM_TOKEN}`);
+  const stored = await env.OAUTH_KV.get<{ id: string; fp: string }>(ACCOUNT_KEY, "json");
+  if (stored?.fp === fp) return stored.id;
+
+  // The token may cover several accounts. Only ever use the one named in the settings.
+  const { data } = await request<{ data: { id: string; username: string }[] }>(env, "GET", "me/assigned_instagram_accounts", { fields: "id,username", limit: 100 });
+  const account = data.find((a) => a.username.toLowerCase() === username);
+  if (!account) throw new InstagramError(403, `This access token doesn't give access to @${username}. Generate it again and choose that account.`);
+  await env.OAUTH_KV.put(ACCOUNT_KEY, JSON.stringify({ id: account.id, fp }));
+  return account.id;
+}
+
+/** Call the Instagram API. A path starting with "me" means the connected Instagram account. */
 export async function ig<T = Record<string, unknown>>(env: Env, method: "GET" | "POST", path: string, params: Params = {}): Promise<T> {
-  const { token } = await currentToken(env);
+  const isMe = path === "me" || path.startsWith("me/");
+  return request<T>(env, method, isMe ? (await accountId(env)) + path.slice(2) : path, params);
+}
+
+async function request<T>(env: Env, method: "GET" | "POST", path: string, params: Params): Promise<T> {
+  const token = env.INSTAGRAM_TOKEN?.trim();
+  if (!token) throw new InstagramError(500, "INSTAGRAM_TOKEN secret is not set.");
   const url = new URL(`${HOST}/${env.GRAPH_VERSION || "v27.0"}/${path}`);
   const form = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined) (method === "GET" ? url.searchParams : form).set(k, String(v));

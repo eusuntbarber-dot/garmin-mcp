@@ -27,12 +27,15 @@
 
 ### 1. Токен Instagram
 1. [developers.facebook.com/apps](https://developers.facebook.com/apps) → **Create App** → сценарий для Instagram.
-2. В приложении: **Instagram → API setup with Instagram login**.
-3. Добавь свой аккаунт. Если попросит роль **Instagram Tester**, прими приглашение в Instagram:
-   Настройки → Приложения и сайты → Приглашения для тестирования.
-4. Права: `instagram_business_basic`, `instagram_business_content_publish`,
-   `instagram_business_manage_insights`, `instagram_business_manage_comments`.
-5. **Generate token** → скопируй. Никому не отправляй, в чат тоже.
+2. Подключи к приложению бизнес-портфолио: без него настройка единого входа не открывается.
+3. В приложении: **Сценарии использования → Instagram → API setup with Unified login**. Создай конфигурацию с
+   правами `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`,
+   `instagram_manage_comments` (`instagram_manage_messages` Meta включает сама). Права на рекламу убери.
+4. **Добавить аккаунт** → роль **Тестировщик Instagram** → прими приглашение в Instagram:
+   Настройки → Приложения и сайты → Приглашения для тестировщиков.
+5. **Сгенерировать маркер** → скопируй, его показывают один раз. Никому не отправляй, в чат тоже.
+
+Имя аккаунта указано в `wrangler.jsonc` (`INSTAGRAM_USERNAME`): с другими аккаунтами коннектор не работает.
 
 ### 2. Cloudflare
 **Workers & Pages → Create → Import a repository** → этот репозиторий:
@@ -64,12 +67,12 @@ connector URL (адрес + `/mcp`) → **Connect**. Проверка: «Пок�
 - **Расписание** живёт в Cloudflare (Durable Object с будильником), Claude может быть закрыт.
 - **Без дублей.** Команда публикации отправляется один раз. Если Instagram не подтвердил её, пост получает
   статус `failed` с просьбой проверить аккаунт вручную.
-- **Токен** живёт 60 дней и обновляется сам раз в неделю. Если он всё же истёк, создай новый и замени секрет.
+- **Токен** бессрочный (системный пользователь). Если Meta его отзовёт, создай новый и замени секрет.
 - **Файлы** лежат по длинным случайным адресам 90 дней: Instagram забирает их только по публичной ссылке.
 - Отключить доступ: удали коннектор в Claude и приложение в настройках Instagram.
 
 Документация Meta: [публикация](https://developers.facebook.com/documentation/instagram-platform/content-publishing),
-[обновление токена](https://developers.facebook.com/docs/instagram-platform/reference/refresh_access_token/),
+[единый вход](https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-unified-login/get-started),
 [статистика](https://developers.facebook.com/documentation/instagram-platform/reference/instagram-media/insights).
 
 ## Разработка
