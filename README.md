@@ -120,6 +120,13 @@ answer like a coach rather than dumping JSON. It's free, like everything else he
 
 Then try: *"Should I train hard today?"* or *"Compare this week's sleep with last week's."*
 
+## Optional: marketing skills
+
+`.claude/skills` holds 34 third-party marketing skills and two workflows that drive them in Claude Code:
+`/campaign-launch` (goal → funnel → economics → tracking → creatives → launch package) and
+`/campaign-optimize` (weekly review of running campaigns). Sources and licences are in
+[`.claude/third-party`](.claude/third-party/README.md). They are not part of the Garmin plugin or the Worker.
+
 ## Local development
 
 ```bash

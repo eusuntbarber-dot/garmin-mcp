@@ -2,3 +2,8 @@ node_modules/
 .wrangler/
 .dev.vars
 .env
+
+# Private marketing data (this repo is public)
+/marketing/
+/app-marketing-context.md
+/.agents/product-marketing.md
