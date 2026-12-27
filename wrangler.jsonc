@@ -7,6 +7,8 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true },
+  // The phone app's static files (public/app). They hold no personal data; that comes from /app/api.
+  "assets": { "directory": "./public" },
   // Nothing in this file needs editing. The Worker uses the address it is reached on, and your
   // GitHub username is a secret (below), so it survives every redeploy.
   "kv_namespaces": [

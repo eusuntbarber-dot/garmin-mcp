@@ -102,6 +102,17 @@ Start a new chat and ask: *"Summarise my last 7 days from Garmin."*
 curl -s -o /dev/null -w '%{http_code}\n' -X POST https://YOUR-WORKER/mcp   # must print 401
 ```
 
+## Optional: the phone app
+
+The same Worker serves a small app (in Russian) at `https://YOUR-WORKER/app/`: today's advice, running, gym, recovery and
+the year. It uses the secrets and the GitHub callback you already set up, so there is nothing to add.
+
+1. Open the address in the phone's browser and sign in with GitHub. Only `ALLOWED_GITHUB_LOGIN` gets in.
+2. iPhone: Share → **Add to Home Screen**. Android: menu → **Install app**.
+
+The server stores no Garmin data for the app. The app keeps a copy on the phone so it opens offline; signing out in the
+**Год** tab erases it. A sign-in lasts 90 days. Code: `src/app.ts` (login and data) and `public/app` (screens).
+
 ## Optional: the coach skill
 
 [`skills/garmin-health-coach/SKILL.md`](skills/garmin-health-coach/SKILL.md) teaches the agent *how* to
