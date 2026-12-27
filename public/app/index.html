@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sasha OS</title>
-<meta name="theme-color" content="#111111">
+<meta name="theme-color" content="#0b1118">
 <meta name="color-scheme" content="dark">
 <meta name="robots" content="noindex, nofollow">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,13 +17,12 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <p id="date"></p>
-  <button id="refresh" type="button" aria-label="Обновить данные">Обновить</button>
-</header>
+<div id="bg"></div>
+<div class="top"><p id="date"></p><button id="refresh" type="button"><span>Обновить</span></button></div>
 <p id="notice" role="status" hidden></p>
 <main id="view" tabindex="-1"></main>
 <nav id="tabs" aria-label="Разделы" hidden></nav>
+<dialog id="set" aria-labelledby="set-t"></dialog>
 <script type="module" src="app.js"></script>
 </body>
 </html>

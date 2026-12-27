@@ -150,3 +150,26 @@ export function year(acts, y) {
 
 /** Replaces everything from `from` on with the fresh rows, so edits and deletions in Garmin show up. */
 export const merge = (old, fresh, from) => [...old.filter((x) => x.d < from), ...fresh].sort((a, b) => a.d.localeCompare(b.d));
+
+/** Fitness (42 days), fatigue (7 days) and form from Garmin's training load. Form uses the day before, as usual. */
+export function fitness(acts, today, n) {
+  const load = new Map();
+  for (const a of acts) load.set(a.d, (load.get(a.d) || 0) + (a.load || 0));
+  const out = [];
+  let ctl = 0, atl = 0;
+  if (!acts.length) return out;
+  for (let d = acts[0].d; d <= today; d = add(d, 1)) {
+    const tsb = ctl - atl, x = load.get(d) || 0;
+    ctl += (x - ctl) / 42; atl += (x - atl) / 7;
+    out.push({ d, ctl, atl, tsb });
+  }
+  // The first 42 days have no history behind them, so they would read too low.
+  return out.length > 60 ? out.slice(42).slice(-n) : [];
+}
+
+export const kind = (a) => (isRun(a) ? "run" : isGym(a) ? "gym" : /cycling|biking|ride/.test(a.type) ? "ride" : "other");
+export function split(acts, today, n) {
+  const h = { run: 0, gym: 0, ride: 0, other: 0 };
+  for (const a of acts) if (gap(a.d, today) < n) h[kind(a)] += a.s / 3600;
+  return h;
+}

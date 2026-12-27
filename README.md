@@ -105,7 +105,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://YOUR-WORKER/mcp   # mus
 ## Optional: the phone app
 
 The same Worker serves a small app (in Russian) at `https://YOUR-WORKER/app/`: today's advice, running, gym, recovery and
-the year. It uses the secrets and the GitHub callback you already set up, so there is nothing to add.
+the year. Background photos: Unsplash (credits in the app settings). It uses the secrets and the GitHub callback you already set up, so there is nothing to add.
 
 1. Open the address in the phone's browser and sign in with GitHub. Only `ALLOWED_GITHUB_LOGIN` gets in.
 2. iPhone: Share → **Add to Home Screen**. Android: menu → **Install app**.

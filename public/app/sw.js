@@ -1,7 +1,7 @@
 // Keeps the app's own files on the phone so it opens without a connection.
 // Garmin data (/app/api) and sign-in are never cached here.
-const CACHE = "app-v1";
-const FILES = ["./", "style.css", "app.js", "logic.js", "manifest.webmanifest", "icon-192.png", "fonts/latin.woff2", "fonts/latin-ext.woff2", "fonts/cyrillic.woff2"];
+const CACHE = "app-v2";
+const FILES = ["./", "style.css", "app.js", "logic.js", "manifest.webmanifest", "icon-192.png", "fonts/latin.woff2", "fonts/latin-ext.woff2", "fonts/cyrillic.woff2", "fonts/mono-latin.woff2", "fonts/mono-latin-ext.woff2", "fonts/mono-cyrillic.woff2", "bg/zurich.jpg"];
 
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) =>
