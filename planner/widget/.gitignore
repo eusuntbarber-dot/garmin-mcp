@@ -1,0 +1,5 @@
+# Written by the widget checker; only widget.js and widget.json are source
+*
+!.gitignore
+!widget.js
+!widget.json
