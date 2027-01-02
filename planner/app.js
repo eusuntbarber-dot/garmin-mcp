@@ -172,14 +172,73 @@ function verdict() {
   return { title: v[0], text: v[1], S };
 }
 
-/* ---------- Google Calendar (read only) ---------- */
+/* ---------- Google Calendar ---------- */
 const CS = "Google Calendar";
-let calTool = null;
-async function calSchema() {
-  if (calTool) return calTool;
-  try { calTool = await mcp.describeTool(CS, "list_events"); }
-  catch { await mcp.callTool(CS, "list_events", {}); calTool = await mcp.describeTool(CS, "list_events"); } // the first call asks for permission
-  return calTool;
+const calTools = {};
+/** The connector's own description of a tool, so the page never guesses the names of its fields. */
+async function calTool(name) {
+  if (calTools[name]) return calTools[name];
+  let t;
+  try { t = await mcp.describeTool(CS, name); }
+  catch { await mcp.callTool(CS, "list_events", {}); t = await mcp.describeTool(CS, name); } // the first call asks for permission
+  return (calTools[name] = { props: t.inputSchema?.properties || {}, need: t.inputSchema?.required || [] });
+}
+const offsetIso = (d) => { const o = -d.getTimezoneOffset(), a = Math.abs(o); return `${local(d)}T${p2(d.getHours())}:${p2(d.getMinutes())}:00${o < 0 ? "-" : "+"}${p2(Math.floor(a / 60))}:${p2(a % 60)}`; };
+async function calWrite(name, x) {
+  const { props, need } = await calTool(name), pick = (...n) => n.find((k) => k in props), input = {};
+  const put = (v, ...n) => { const k = pick(...n); if (k && v) input[k] = v; return !!k; };
+  let ok = true;
+  if (name !== "create_event") ok = put(x.gid, "eventId", "event_id", "id");
+  if (name !== "delete_event") {
+    const a = new Date(`${x.date}T${x.time}:00`), b = new Date(+a + (+x.dur || 60) * 6e4), zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    ok = put(x.title, "summary", "title") && ok;
+    for (const [d, flat, nest] of [[a, ["startTime", "start_time", "startDateTime"], "start"], [b, ["endTime", "end_time", "endDateTime"], "end"]]) {
+      if (pick(...flat)) put(offsetIso(d), ...flat);
+      else if (nest in props) input[nest] = props[nest].type === "string" ? offsetIso(d) : { dateTime: offsetIso(d), timeZone: zone };
+      else ok = false;
+    }
+    put(zone, "timeZone", "time_zone");
+    put(x.kind === "post" ? [x.format, x.partner, x.hook, x.shoot && "Снять: " + x.shoot].filter(Boolean).join("\n") : x.note, "description");
+  }
+  for (const k of ["calendarId", "calendar_id"]) if (need.includes(k)) input[k] = "primary";
+  // Nothing is sent unless every field the connector requires is filled.
+  if (!ok || need.some((k) => !(k in input))) throw { code: "schema" };
+  return parsed(await mcp.callTool(CS, name, input, { cache: false }));
+}
+const calWhy = (e) => e?.code === "schema" ? "Google Календарь ждёт другой формат, ничего не отправлено. Напиши Claude, он поправит."
+  : ["server_unavailable", "upstream_error", "cancelled", "response_too_large", "bad_answer"].includes(e?.code) ? "Google не подтвердил запись. Проверь календарь, прежде чем повторять."
+  : e?.code === "tool_error" ? `Google не принял изменение: ${String(e.message || "").slice(0, 120)}` : why(e, CS);
+const syncing = new Set();
+/** Makes Google match one plan entry. `on` is whether the entry should be there. */
+async function sync(x, on) {
+  if (!on && !x.gid) return true;
+  if (!mcp) { toast("Сохранено в планере. Google Календарь работает, когда страница открыта в Claude."); return false; }
+  if (x.gid === "unknown") { toast("Это событие измени в самом Google Календаре: он не сообщил его номер."); return false; }
+  if (on && !(x.date && x.time)) { toast("В планере сохранено. Для Google Календаря нужны дата и время."); return false; }
+  if (syncing.has(x.id)) { toast("Ещё отправляю прошлое изменение в Google."); return false; }
+  syncing.add(x.id);
+  try {
+    if (!on) {
+      await calWrite("delete_event", x);
+      C.events = C.events.filter((e) => e.id !== x.gid);
+      if (items.some((i) => i.id === x.id)) await patch(x.id, { gid: "" });
+      toast("Убрано из Google Календаря");
+    } else if (x.gid) { await calWrite("update_event", x); toast("Обновлено в Google Календаре"); }
+    else {
+      const p = await calWrite("create_event", x), gid = p?.id || p?.event?.id || p?.eventId || "unknown";
+      if (!(await patch(x.id, { gid }))) toast("Событие в Google создано, но планер это не запомнил. Не отправляй его второй раз.");
+      else toast("Добавлено в Google Календарь");
+    }
+    if (!conf.gcal && confOk) { saveConf({ gcal: true }); range(); }
+    return true;
+  } catch (e) { toast("В планере сохранено. " + calWhy(e)); return false; }
+  finally { syncing.delete(x.id); }
+}
+async function move(x, k, v) {
+  if (!(await patch(x.id, { [k]: v }))) return false;
+  const now = items.find((i) => i.id === x.id) || x;
+  if (k === "date" && now.gid) await sync({ ...now, date: v }, true);
+  return true;
 }
 async function loadCal(from, to, ask, fresh) {
   const key = from + to;
@@ -187,7 +246,7 @@ async function loadCal(from, to, ask, fresh) {
   C.ranges.add(key);
   if (C.state !== "ok") C.state = "wait";
   try {
-    const props = (await calSchema()).inputSchema?.properties || {};
+    const props = (await calTool("list_events")).props;
     const pick = (...n) => n.find((k) => k in props);
     const a = pick("startTime", "timeMin", "time_min", "start_time"), b = pick("endTime", "timeMax", "time_max", "end_time");
     if (!a || !b) throw { code: "schema" };
@@ -208,7 +267,7 @@ async function loadCal(from, to, ask, fresh) {
       if (typeof s !== "string" || e.status === "cancelled") continue;
       const all = /^\d{4}-\d\d-\d\d$/.test(s), sd = all ? s : local(new Date(s)), t = (x) => { const d = new Date(x); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
       const last = all && typeof f === "string" ? add(f.slice(0, 10), -1) : sd;
-      for (let d = sd, n = 0; d <= (last < sd ? sd : last) && n < 62; d = add(d, 1), n++) rows.push({ key: `${e.id || e.summary}|${s}|${d}`, d, time: all ? "" : t(s), end: all || typeof f !== "string" ? "" : t(f), title: e.summary || "Без названия", href: /^https:\/\//.test(e.htmlLink || "") ? e.htmlLink : "" });
+      for (let d = sd, n = 0; d <= (last < sd ? sd : last) && n < 62; d = add(d, 1), n++) rows.push({ id: e.id, key: `${e.id || e.summary}|${s}|${d}`, d, time: all ? "" : t(s), end: all || typeof f !== "string" ? "" : t(f), title: e.summary || "Без названия", href: /^https:\/\//.test(e.htmlLink || "") ? e.htmlLink : "" });
     }
     C.events = [...new Map([...C.events.filter((e) => e.d < from || e.d > to), ...rows].map((e) => [e.key, e])).values()];
     C.state = "ok";
@@ -223,7 +282,7 @@ function write(path, fn) {
   if (!db) { toast("План сейчас недоступен: открой страницу в Claude."); return Promise.resolve(false); }
   return (chain[path] = (chain[path] || Promise.resolve()).then(() => fn(db.doc(path))).then(() => true, (e) => { toast(e?.code === "quota_exceeded" ? "Хранилище заполнено, запись не сохранилась." : "Не сохранилось. Проверь связь и повтори."); return false; }));
 }
-const newItem = (x) => { if (!db) return write("items/x"); const r = db.collection("items").doc(); return write(r.path, (d) => d.set(x)); };
+const newItem = async (x) => { if (!db) return write("items/x"); const r = db.collection("items").doc(); return (await write(r.path, (d) => d.set(x))) && r.id; };
 const patch = (id, x) => write("items/" + id, (d) => d.update(x));
 function setDay(d, x) {
   if (!daysOk) return toast("Ещё загружаю, секунду.");
@@ -262,7 +321,8 @@ function dayList(d) {
     out.push(o);
   }
   for (const a of acts) if (!used.has(a.id)) out.push({ kind: "workout", time: a.t, title: a.name || SPORT[a.kind], sub: actSub(a), done: true, auto: true, act: a.id });
-  for (const e of C.events) if (e.d === d) out.push({ kind: "google", time: e.time, title: e.title, sub: e.end ? `до ${e.end}` : "весь день", href: e.href });
+  const mine = new Set(items.map((i) => i.gid).filter(Boolean)); // already shown as plan entries
+  for (const e of C.events) if (e.d === d && !mine.has(e.id)) out.push({ kind: "google", time: e.time, title: e.title, sub: e.end ? `до ${e.end}` : "весь день", href: e.href });
   return out.filter((x) => show[x.kind] || view !== "calendar").sort((a, b) => (a.time || "99").localeCompare(b.time || "99"));
 }
 const ref = (o) => o.id ? `data-a="edit" data-id="${esc(o.id)}" draggable="true"` : `data-a="info" data-t="${esc(o.title)}" data-s="${esc(o.sub)}" data-h="${esc(o.href || (o.act ? "https://connect.garmin.com/app/activity/" + encodeURIComponent(o.act) : ""))}"`;
@@ -423,11 +483,12 @@ function editor(x) {
   $("#dlg").innerHTML = `<h2 id="dlg-t">${x.id ? "Изменить" : "Добавить"}</h2><form id="ed">${list ? "" : `<label class="w">Что это<select id="e-kind" name="kind">${opt(Object.entries(KN), k)}</select></label>`}${k === "post" ? A("title", "Идея") : F("title", "Название", "text", "w")}${list ? "" : F("date", "Дата", "date") + F("time", "Время", "time")}
   ${k === "workout" ? Sx("sport", "Вид", Object.entries(SPORT)) + A("note", "Задание, темп, заметка") : ""}${k === "task" ? A("note", "Заметка") : ""}
   ${k === "post" ? Sx("status", "Статус", STATUS) + Sx("format", "Формат", ["Reel", "Карусель", "Сторис", "Фото"]) + Sx("rubric", "Рубрика", ["", ...RUBRICS.map((r) => r[0])]) + F("partner", "Партнёр") + A("hook", "Хук (RO)") + A("shoot", "Что снять") : ""}
+  ${list ? "" : `<label>Длится<select id="e-dur" name="dur">${opt([["30", "30 минут"], ["60", "1 час"], ["90", "1,5 часа"], ["120", "2 часа"], ["180", "3 часа"]], String(x.dur || 60))}</select></label><label class="gc"><input id="e-g" name="g" type="checkbox" ${x.gon ?? !!x.gid ? "checked" : ""}>В Google Календаре</label>`}
   <div class="acts"><button class="btn">Сохранить</button><button class="btn q" type="button" data-a="close">Отмена</button><span class="grow"></span>${x.id ? '<button class="btn q" type="button" data-a="del">Удалить</button>' : ""}</div></form>`;
   if (!$("#dlg").open) $("#dlg").showModal();
 }
-const formData = () => Object.fromEntries(new FormData($("#ed")));
-const clean = (x) => { const { id, ...r } = x; return r; };
+const formData = () => { const { g, ...d } = Object.fromEntries(new FormData($("#ed"))); return { ...d, gon: !!g }; };
+const clean = (x) => { const { id, gon, ...r } = x; return r; };
 
 /* ---------- events ---------- */
 const act = {
@@ -447,7 +508,14 @@ const act = {
     else if (x.kind === "post") patch(x.id, { status: x.status === "Опубликовано" ? "Готово" : "Опубликовано" });
     else patch(x.id, { done: !x.done });
   },
-  del: async () => { const x = editing; $("#dlg").close(); if (await write("items/" + x.id, (d) => d.delete())) toast("Удалено", "Вернуть", () => write("items/" + x.id, (d) => d.set(clean(items.find((i) => i.id === x.id) || x)))); },
+del: async () => {
+    const x = items.find((i) => i.id === editing.id) || editing;
+    $("#dlg").close();
+    if (!(await write("items/" + x.id, (d) => d.delete()))) return;
+    const gone = x.gid ? await sync(x, false) : false;
+    if (x.gid && !gone) return; // the message about Google stays on screen
+    toast(gone ? "Удалено здесь и в Google" : "Удалено", "Вернуть", async () => { const y = { ...clean(x), gid: "" }; if ((await write("items/" + x.id, (d) => d.set(y))) && gone) sync({ ...y, id: x.id }, true); });
+  },
   water: (e) => setDay(sel, { water: Math.max(0, Math.min(16, (days[sel]?.water || 0) + +e.n)) }),
   look: (e) => { saveConf({ look: e.k }); render(); },
   refresh: () => { toast("Обновляю Garmin…"); loadGarmin(true); },
@@ -463,11 +531,16 @@ document.addEventListener("submit", async (e) => {
     const ok = await Promise.all(l.map(newItem));
     if (ok.every(Boolean)) { $("#q").value = ""; hint(); toast(l.length > 1 ? `Добавлено: ${l.length}` : `Добавлено: ${rel(l[0].date).toLowerCase()}`); }
   } else if (f.id === "ed") {
-    const d = formData(), x = { ...clean(editing), ...d };
+    if (f.dataset.busy) return;
+    const { gon, ...d } = formData(), e0 = editing, x = { ...clean(e0), ...d };
     x.title = x.title.trim();
     if (!x.title) return $("#e-title").focus();
-    const ok = await (editing.id ? write("items/" + editing.id, (r) => r.set(x)) : newItem(x));
-    if (ok) $("#dlg").close();
+    f.dataset.busy = 1;
+    const ok = await (e0.id ? write("items/" + e0.id, (r) => r.set(x)) : newItem(x));
+    delete f.dataset.busy;
+    if (!ok) return;
+    $("#dlg").close();
+    if (gon || x.gid) sync({ ...x, id: e0.id || ok }, !!gon);
   } else if (f.dataset.k) {
     const i = f.querySelector("input"), t = i.value.trim();
     if (t && (await newItem({ kind: f.dataset.k, title: t, order: Date.now() }))) { const n = document.getElementById(i.id); if (n) n.value = ""; }
@@ -491,7 +564,7 @@ document.addEventListener("drop", (e) => {
   if (!z || !x) return;
   e.preventDefault();
   const k = z.dataset.status ? "status" : "date", v = z.dataset.status || z.dataset.drop, was = x[k] || "";
-  if (was !== v) patch(x.id, { [k]: v }).then((ok) => ok && toast(k === "date" ? `Перенёс на ${dm(v)}` : `Статус: ${v}`, "Отменить", () => patch(x.id, { [k]: was })));
+  if (was !== v) move(x, k, v).then((ok) => ok && toast(k === "date" ? `Перенёс на ${dm(v)}` : `Статус: ${v}`, "Отменить", () => move(x, k, was)));
 });
 addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h !== view) go(h, false); });
 addEventListener("keydown", (e) => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) && view === "today") { e.preventDefault(); $("#q").focus(); } });
