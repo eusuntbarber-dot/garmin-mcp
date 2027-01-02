@@ -1,0 +1,42 @@
+{
+ "skill": "97be1c24.df175894",
+ "harness": "1.1",
+ "name": "План Саши",
+ "prompt": "Виджет для айфона к личному планеру: ближайший пост или тренировка со временем и план на следующие дни из Google Calendar",
+ "look": {
+  "level": 3,
+  "style": "Race bib",
+  "idea": "When the next post or training is",
+  "hero": "The start time as the number of a race bib",
+  "archetype": "picture",
+  "palette": "royal blue, white bib, yellow band",
+  "type": "rounded, number 34, rows 15"
+ },
+ "hosts": [
+  "www.google.com"
+ ],
+ "location": false,
+ "settings": [],
+ "input": true,
+ "connector": {
+  "name": "Google Calendar",
+  "tools": [
+   "list_events"
+  ],
+  "reads": [
+   "list_events"
+  ]
+ },
+ "updates": [
+  {
+   "kind": "poll",
+   "origin": "inferred",
+   "minutes": 30
+  },
+  {
+   "kind": "clock",
+   "origin": "inferred",
+   "every": 10
+  }
+ ]
+}
