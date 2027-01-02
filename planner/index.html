@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Планер Саши</title>
+<meta name="claude:search" content="Личный планер на русском: сегодня, неделя и месяц в одном окне. Здесь ведут контент-план на доске по статусам, планируют тренировки, смотрят сон, восстановление и нагрузку с часов и события из календаря. Большая иллюстрация гор с приветствием, карточки, лента дней и пять цветовых тем. Dashboard, planner, content calendar.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@300;400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav id="nav" aria-label="Разделы"></nav>
+<main>
+  <section id="hero">
+    <div id="scene" aria-hidden="true"></div>
+    <div class="hi">
+      <p id="now"></p>
+      <h1 id="hello">Добрый день, Саша</h1>
+      <form id="quick" autocomplete="off">
+        <input id="q" aria-label="Добавить в план" placeholder="Добавь: пробежка 10 км завтра в 19, зал в пт">
+        <button aria-label="Добавить"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+        <div id="hint" hidden></div>
+      </form>
+    </div>
+  </section>
+  <p id="notice" role="status" hidden></p>
+  <div id="view"><p class="wait">Загружаю твой план…</p></div>
+  <div id="strip" aria-label="Дни"></div>
+</main>
+<dialog id="dlg" aria-labelledby="dlg-t"></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
